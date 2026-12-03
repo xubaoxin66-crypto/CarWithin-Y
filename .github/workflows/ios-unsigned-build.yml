@@ -22,9 +22,22 @@ jobs:
       - name: Verify and locate source archive
         run: |
           test -f 'CarWithin-main.zip'
-          unzip -t 'CarWithin-main.zip'
           mkdir -p source
-          unzip -q 'CarWithin-main.zip' -d source
+          python3 - <<'PY'
+          import pathlib
+          import zipfile
+
+          root = pathlib.Path("source").resolve()
+          # The archive contains legacy Chinese filenames without the UTF-8 flag.
+          # Decode those names as GBK instead of unzip's default CP437.
+          with zipfile.ZipFile("CarWithin-main.zip", metadata_encoding="gbk") as archive:
+              for item in archive.infolist():
+                  destination = (root / item.filename).resolve()
+                  if destination != root and root not in destination.parents:
+                      raise RuntimeError(f"Unsafe archive path: {item.filename!r}")
+              archive.extractall(root)
+          print("Source archive extracted successfully.")
+          PY
 
           INFO_FILE="$(find source -type f -path '*/App/Info.plist' -print -quit)"
           test -n "$INFO_FILE"
