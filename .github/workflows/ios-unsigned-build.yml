@@ -1,11 +1,10 @@
 name: CarWithin iOS unsigned IPA
 
 on:
-  workflow_dispatch:
   push:
     paths:
       - 'CarWithin-main(2).zip'
-      - '.github/workflows/ios-unsigned-build.yml'
+  workflow_dispatch:
 
 permissions:
   contents: read
