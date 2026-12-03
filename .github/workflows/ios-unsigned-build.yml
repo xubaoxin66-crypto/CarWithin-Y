@@ -2,8 +2,10 @@ name: CarWithin iOS unsigned IPA
 
 on:
   push:
+    branches: [main]
     paths:
-      - 'CarWithin-main(2).zip'
+      - 'CarWithin-main.zip'
+      - '.github/workflows/ios-unsigned-build.yml'
   workflow_dispatch:
 
 permissions:
@@ -17,20 +19,23 @@ jobs:
       - name: Checkout build repository
         uses: actions/checkout@v4
 
-      - name: Verify source archive
+      - name: Verify and locate source archive
         run: |
-          test -f 'CarWithin-main(2).zip'
-          unzip -t 'CarWithin-main(2).zip'
-
-      - name: Extract CarWithin 1.0.7 source
-        run: |
+          test -f 'CarWithin-main.zip'
+          unzip -t 'CarWithin-main.zip'
           mkdir -p source
-          unzip -q 'CarWithin-main(2).zip' -d source
-          test -d source/CarWithin-main
-          cd source/CarWithin-main
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' App/Info.plist
-          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' App/Info.plist
-          test -f App/YadeaProtocol.swift
+          unzip -q 'CarWithin-main.zip' -d source
+
+          INFO_FILE="$(find source -type f -path '*/App/Info.plist' -print -quit)"
+          test -n "$INFO_FILE"
+          PROJECT_DIR="$(dirname "$(dirname "$INFO_FILE")")"
+          test -f "$PROJECT_DIR/App/YadeaProtocol.swift"
+          test -f "$PROJECT_DIR/Tools/generate_project.py"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
+          echo "Located project at: $PROJECT_DIR"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$INFO_FILE"
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$INFO_FILE"
 
       - name: Select Xcode
         run: |
@@ -38,12 +43,13 @@ jobs:
           xcodebuild -version
 
       - name: Generate Xcode project
-        working-directory: source/CarWithin-main
-        run: python3 Tools/generate_project.py
+        run: |
+          cd "$PROJECT_DIR"
+          python3 Tools/generate_project.py
 
       - name: Build unsigned iOS app
-        working-directory: source/CarWithin-main
         run: |
+          cd "$PROJECT_DIR"
           xcodebuild \
             -project TDSCarKit.xcodeproj \
             -scheme TDSCarKit \
@@ -56,8 +62,8 @@ jobs:
             build
 
       - name: Package unsigned IPA
-        working-directory: source/CarWithin-main
         run: |
+          cd "$PROJECT_DIR"
           APP_PATH="build/derived/Build/Products/Release-iphoneos/TDSCarKit.app"
           test -d "$APP_PATH"
           mkdir -p build/ipa/Payload
@@ -69,7 +75,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: CarWithin-1.0.7-Yadea-unsigned-IPA
-          path: source/CarWithin-main/CarWithin-1.0.7-Yadea-unsigned.ipa
+          path: ${{ env.PROJECT_DIR }}/CarWithin-1.0.7-Yadea-unsigned.ipa
           if-no-files-found: error
           retention-days: 14
 
@@ -79,7 +85,7 @@ jobs:
         with:
           name: CarWithin-build-diagnostics
           path: |
-            source/CarWithin-main/build/derived/Logs/**
-            source/CarWithin-main/build/derived/Build/Products/Release-iphoneos/TDSCarKit.app/Info.plist
+            ${{ env.PROJECT_DIR }}/build/derived/Logs/**
+            ${{ env.PROJECT_DIR }}/build/derived/Build/Products/Release-iphoneos/TDSCarKit.app/Info.plist
           if-no-files-found: ignore
           retention-days: 14
